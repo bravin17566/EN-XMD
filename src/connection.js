@@ -19,6 +19,7 @@ let activeSocket;
 let reconnectTimer;
 let retryAttempt = 0;
 let shuttingDown = false;
+let pairingCodeRequestAttempted = false;
 
 function scheduleReconnect(state, saveCreds) {
     if (shuttingDown || reconnectTimer) return;
@@ -46,7 +47,6 @@ function createSocket(state, saveCreds) {
         logger: pino({ level: "silent" }),
         browser: ["EN. XMD", "Chrome", "1.0.0"]
     });
-    let pairingRequestStarted = false;
     activeSocket = socket;
     registerShutdownHandler(async () => {
         shuttingDown = true;
@@ -63,20 +63,26 @@ function createSocket(state, saveCreds) {
     });
 
     let pairingPhoneNumber;
-    const configuredPhoneNumber = process.env.PAIRING_NUMBER?.trim();
+    const configuredPhoneNumber = process.env.PAIRING_PHONE_NUMBER?.trim();
     if (!state.creds.registered && configuredPhoneNumber) {
         const normalizedPhoneNumber = configuredPhoneNumber.replace(/\D/g, "");
         if (!/^\+?[\d\s().-]+$/.test(configuredPhoneNumber) || !/^\d{8,15}$/.test(normalizedPhoneNumber)) {
-            console.error("PAIRING_NUMBER must contain a valid phone number with country code (8-15 digits).");
+            console.error("PAIRING_PHONE_NUMBER must contain a valid phone number with country code (8-15 digits).");
         } else {
             pairingPhoneNumber = normalizedPhoneNumber;
         }
     }
 
     const requestPairingCodeOnce = () => {
-        if (!pairingPhoneNumber || pairingRequestStarted || state.creds.registered) return;
+        if (
+            !pairingPhoneNumber
+            || pairingCodeRequestAttempted
+            || state.creds.registered
+            || socket !== activeSocket
+            || shuttingDown
+        ) return;
 
-        pairingRequestStarted = true;
+        pairingCodeRequestAttempted = true;
         void (async () => {
             try {
                 if (socket !== activeSocket || shuttingDown || state.creds.registered) return;
@@ -92,7 +98,7 @@ function createSocket(state, saveCreds) {
                     ? ` (${error.code})`
                     : "";
                 console.error(
-                    `Failed to request WhatsApp pairing code${errorCode}. Verify PAIRING_NUMBER and check the network connection.`
+                    `Failed to request WhatsApp pairing code${errorCode}. Verify PAIRING_PHONE_NUMBER and check the network connection. Restart the service to retry.`
                 );
             }
         })();
