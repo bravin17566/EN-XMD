@@ -47,6 +47,7 @@ function createSocket(state, saveCreds) {
         logger: pino({ level: "silent" }),
         browser: ["EN. XMD", "Chrome", "1.0.0"]
     });
+    const shouldRequestPairingCode = !state.creds.registered;
     activeSocket = socket;
     registerShutdownHandler(async () => {
         shuttingDown = true;
@@ -64,7 +65,7 @@ function createSocket(state, saveCreds) {
 
     let pairingPhoneNumber;
     const configuredPhoneNumber = process.env.PAIRING_NUMBER?.trim();
-    if (!state.creds.registered && configuredPhoneNumber) {
+    if (shouldRequestPairingCode && configuredPhoneNumber) {
         if (!/^[1-9]\d{7,14}$/.test(configuredPhoneNumber)) {
             console.error("PAIRING_NUMBER must be an international phone number using 8-15 digits only, with no plus sign or spaces.");
         } else {
@@ -75,6 +76,7 @@ function createSocket(state, saveCreds) {
     const requestPairingCodeOnce = () => {
         if (
             !pairingPhoneNumber
+            || !shouldRequestPairingCode
             || pairingCodeRequestAttempted
             || state.creds.registered
             || socket !== activeSocket
