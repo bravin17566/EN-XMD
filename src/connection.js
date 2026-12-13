@@ -63,11 +63,20 @@ function createSocket(state, saveCreds) {
     });
 
     let pairingPhoneNumber;
-    const configuredPhoneNumber = process.env.PAIRING_PHONE_NUMBER?.trim();
-    if (!state.creds.registered && configuredPhoneNumber) {
-        const normalizedPhoneNumber = configuredPhoneNumber.replace(/\D/g, "");
-        if (!/^\+?[\d\s().-]+$/.test(configuredPhoneNumber) || !/^\d{8,15}$/.test(normalizedPhoneNumber)) {
-            console.error("PAIRING_PHONE_NUMBER must contain a valid phone number with country code (8-15 digits).");
+    const pairingCodeRequested = process.env.PAIRING_CODE_REQUEST?.trim().toLowerCase() === "true";
+    if (!state.creds.registered && pairingCodeRequested) {
+        const configuredPhoneNumber = process.env.PAIRING_PHONE_NUMBER?.trim();
+        const normalizedPhoneNumber = configuredPhoneNumber?.replace(/\D/g, "");
+        const ownerNumber = process.env.OWNER_NUMBER?.replace(/\D/g, "");
+
+        if (
+            !configuredPhoneNumber
+            || !/^\+?[\d\s().-]+$/.test(configuredPhoneNumber)
+            || !/^\d{8,15}$/.test(normalizedPhoneNumber)
+        ) {
+            console.error("PAIRING_CODE_REQUEST requires a valid PAIRING_PHONE_NUMBER with country code (8-15 digits).");
+        } else if (!/^\d{8,15}$/.test(ownerNumber) || ownerNumber !== normalizedPhoneNumber) {
+            console.error("Set OWNER_NUMBER to the same international number as PAIRING_PHONE_NUMBER before requesting a pairing code.");
         } else {
             pairingPhoneNumber = normalizedPhoneNumber;
         }
@@ -88,7 +97,7 @@ function createSocket(state, saveCreds) {
                 if (socket !== activeSocket || shuttingDown || state.creds.registered) return;
 
                 const pairingCode = await socket.requestPairingCode(pairingPhoneNumber);
-                console.log(`WhatsApp pairing code: ${pairingCode}`);
+                console.info(`WhatsApp pairing code (sensitive): ${pairingCode}`);
             } catch (error) {
                 if (socket !== activeSocket || shuttingDown) return;
 
@@ -98,7 +107,7 @@ function createSocket(state, saveCreds) {
                     ? ` (${error.code})`
                     : "";
                 console.error(
-                    `Failed to request WhatsApp pairing code${errorCode}. Verify PAIRING_PHONE_NUMBER and check the network connection. Restart the service to retry.`
+                    `Failed to request WhatsApp pairing code${errorCode}. Verify the pairing settings and network connection. Restart the service to retry.`
                 );
             }
         })();
