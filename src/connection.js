@@ -46,6 +46,7 @@ function createSocket(state, saveCreds) {
         logger: pino({ level: "silent" }),
         browser: ["EN. XMD", "Chrome", "1.0.0"]
     });
+    let pairingRequestStarted = false;
     activeSocket = socket;
     registerShutdownHandler(async () => {
         shuttingDown = true;
@@ -60,6 +61,42 @@ function createSocket(state, saveCreds) {
             if (activeSocket === currentSocket) activeSocket = undefined;
         }
     });
+
+    let pairingPhoneNumber;
+    const configuredPhoneNumber = process.env.PAIRING_NUMBER?.trim();
+    if (!state.creds.registered && configuredPhoneNumber) {
+        const normalizedPhoneNumber = configuredPhoneNumber.replace(/\D/g, "");
+        if (!/^\+?[\d\s().-]+$/.test(configuredPhoneNumber) || !/^\d{8,15}$/.test(normalizedPhoneNumber)) {
+            console.error("PAIRING_NUMBER must contain a valid phone number with country code (8-15 digits).");
+        } else {
+            pairingPhoneNumber = normalizedPhoneNumber;
+        }
+    }
+
+    const requestPairingCodeOnce = () => {
+        if (!pairingPhoneNumber || pairingRequestStarted || state.creds.registered) return;
+
+        pairingRequestStarted = true;
+        void (async () => {
+            try {
+                if (socket !== activeSocket || shuttingDown || state.creds.registered) return;
+
+                const pairingCode = await socket.requestPairingCode(pairingPhoneNumber);
+                console.log(`WhatsApp pairing code: ${pairingCode}`);
+            } catch (error) {
+                if (socket !== activeSocket || shuttingDown) return;
+
+                const errorCode = typeof error === "object" && error !== null
+                    && "code" in error && typeof error.code === "string"
+                    && /^[A-Z0-9_]+$/.test(error.code)
+                    ? ` (${error.code})`
+                    : "";
+                console.error(
+                    `Failed to request WhatsApp pairing code${errorCode}. Verify PAIRING_NUMBER and check the network connection.`
+                );
+            }
+        })();
+    };
 
     socket.ev.on("creds.update", async () => {
         try {
@@ -84,14 +121,18 @@ function createSocket(state, saveCreds) {
         const { connection, lastDisconnect, qr } = update;
 
         if (qr) {
-            if (process.env.ENABLE_TERMINAL_QR === "true") {
-                import("qrcode-terminal").then(({ default: qrTerminal }) => {
-                    qrTerminal.generate(qr, { small: true });
-                }).catch((error) => {
-                    console.error("Failed to render pairing QR code:", error);
-                });
-            } else {
-                console.warn("A pairing QR code is available but was not printed. Set ENABLE_TERMINAL_QR=true only in a trusted local terminal.");
+            requestPairingCodeOnce();
+
+            if (!pairingPhoneNumber) {
+                if (process.env.ENABLE_TERMINAL_QR === "true") {
+                    import("qrcode-terminal").then(({ default: qrTerminal }) => {
+                        qrTerminal.generate(qr, { small: true });
+                    }).catch((error) => {
+                        console.error("Failed to render pairing QR code:", error);
+                    });
+                } else {
+                    console.warn("A pairing QR code is available but was not printed. Set ENABLE_TERMINAL_QR=true only in a trusted local terminal.");
+                }
             }
         }
 
