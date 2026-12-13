@@ -58,14 +58,13 @@ Run the service with `npm start` and attach a persistent Volume mounted at `/dat
 ```text
 SESSION_DIR=/data/session
 OWNER_NUMBER=<owner number, international digits only>
-PAIRING_PHONE_NUMBER=<same owner number, international digits only>
-PAIRING_CODE_REQUEST=true
+PAIRING_NUMBER=<WhatsApp number with country code, digits only>
 ENABLE_TERMINAL_QR=false
 ```
 
-Deploy to request a pairing code. The app requests it only while the saved WhatsApp account is unregistered, and only when `PAIRING_CODE_REQUEST=true`; `PAIRING_PHONE_NUMBER` must match `OWNER_NUMBER`. Read the code from Railway's access-restricted deployment logs, then in WhatsApp open **Linked devices** → **Link a device** → **Link with phone number instead** and enter the code. The pairing code is a temporary authentication secret: restrict Railway project/log access and do not share or publish those logs. The app does not log the phone number or session contents.
+`PAIRING_NUMBER` must be the full international number with country code, using 8-15 digits only (no `+`, spaces, or punctuation). When the saved WhatsApp account is unregistered, the app requests one pairing code after Baileys establishes the connection. Read it from Railway's access-restricted deployment logs, then in WhatsApp open **Linked devices** → **Link a device** → **Link with phone number instead** and enter the code. The pairing code is a temporary authentication secret: restrict Railway project/log access and do not share or publish those logs. The app does not log the phone number or session contents. An already registered session does not request another code.
 
-After linking, set `PAIRING_CODE_REQUEST=false` and redeploy. Keep the Volume mounted at `/data` and `SESSION_DIR=/data/session` across deploys. A request is attempted at most once per running process, including reconnects; restart the service to retry after a failed request. Run only one bot instance using a given session.
+Keep the Volume mounted at `/data` and `SESSION_DIR=/data/session` across deploys. A request is attempted at most once per running process, including reconnects; restart the service to retry after a failed request. Run only one bot instance using a given session.
 
 ## Render deployment
 
